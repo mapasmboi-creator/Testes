@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mapa Digital Interativo</title>
+    <style>
+      #canvasWrapper {
+        position: relative;
+        width: 600px;
+        height: 400px;
+        border: 1px solid #ccc;
+      }
+      canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+      }
+      .tools {
+        margin-top: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Upload do Mapa da Quadra</h2>
+    <input type="file" id="imgInput" accept="image/*" />
+
+    <div id="canvasWrapper">
+      <canvas id="backgroundCanvas" width="600" height="400"></canvas>
+      <canvas id="drawCanvas" width="600" height="400"></canvas>
+    </div>
+
+    <div class="tools">
+      <button onclick="setTool('pencil')">Lápis</button>
+      <button onclick="setTool('eraser')">Borracha</button>
+      <button onclick="saveImage()">Salvar imagem</button>
+    </div>
+
+    <script>
+      const imgInput = document.getElementById("imgInput");
+      const bgCanvas = document.getElementById("backgroundCanvas");
+      const drawCanvas = document.getElementById("drawCanvas");
+      const bgCtx = bgCanvas.getContext("2d");
+      const drawCtx = drawCanvas.getContext("2d");
+
+      let tool = "pencil";
+      let drawing = false;
+
+      drawCanvas.addEventListener("mousedown", startDraw);
+      drawCanvas.addEventListener("mousemove", draw);
+      drawCanvas.addEventListener("mouseup", endDraw);
+      drawCanvas.addEventListener("mouseout", endDraw);
+
+      drawCanvas.addEventListener("touchstart", startDraw);
+      drawCanvas.addEventListener("touchmove", draw);
+      drawCanvas.addEventListener("touchend", endDraw);
+
+      function setTool(selectedTool) {
+        tool = selectedTool;
+      }
+
+      function getPos(e) {
+        const rect = drawCanvas.getBoundingClientRect();
+        const x = e.touches ? e.touches[0].clientX : e.clientX;
+        const y = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: x - rect.left,
+          y: y - rect.top,
+        };
+      }
+
+      function startDraw(e) {
+        e.preventDefault();
+        drawing = true;
+        const pos = getPos(e);
+        drawCtx.beginPath();
+        drawCtx.moveTo(pos.x, pos.y);
+      }
+
+      function draw(e) {
+        if (!drawing) return;
+        e.preventDefault();
+        const pos = getPos(e);
+
+        if (tool === "eraser") {
+          drawCtx.globalCompositeOperation = "destination-out";
+          drawCtx.lineWidth = 20;
+        } else {
+          drawCtx.globalCompositeOperation = "source-over";
+          drawCtx.strokeStyle = "black";
+          drawCtx.lineWidth = 2;
+        }
+
+        drawCtx.lineTo(pos.x, pos.y);
+        drawCtx.stroke();
+      }
+
+      function endDraw(e) {
+        if (drawing) {
+          drawCtx.closePath();
+          drawing = false;
+          saveToLocal();
+        }
+      }
+
+      imgInput.addEventListener("change", function (e) {
+        const file = e.target.files[0];
+        const reader = new FileReader();
+        reader.onload = function (event) {
+          const img = new Image();
+          img.onload = function () {
+            bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+            bgCtx.drawImage(img, 0, 0, bgCanvas.width, bgCanvas.height);
+            saveBackgroundToLocal();
+          };
+          img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      function saveImage() {
+        const mergedCanvas = document.createElement("canvas");
+        mergedCanvas.width = 600;
+        mergedCanvas.height = 400;
+        const ctx = mergedCanvas.getContext("2d");
+
+        ctx.drawImage(bgCanvas, 0, 0);
+        ctx.drawImage(drawCanvas, 0, 0);
+
+        const link = document.createElement("a");
+        link.download = "mapa-editado.png";
+        link.href = mergedCanvas.toDataURL();
+        link.click();
+      }
+
+      function saveToLocal() {
+        const data = drawCanvas.toDataURL();
+        localStorage.setItem("anotacoesMapa", data);
+      }
+
+      function saveBackgroundToLocal() {
+        const data = bgCanvas.toDataURL();
+        localStorage.setItem("fundoMapa", data);
+      }
+
+      function restoreFromLocal() {
+        const bgData = localStorage.getItem("fundoMapa");
+        const drawData = localStorage.getItem("anotacoesMapa");
+
+        if (bgData) {
+          const bgImg = new Image();
+          bgImg.onload = function () {
+            bgCtx.drawImage(bgImg, 0, 0, bgCanvas.width, bgCanvas.height);
+          };
+          bgImg.src = bgData;
+        }
+
+        if (drawData) {
+          const drawImg = new Image();
+          drawImg.onload = function () {
+            drawCtx.drawImage(
+              drawImg,
+              0,
+              0,
+              drawCanvas.width,
+              drawCanvas.height
+            );
+          };
+          drawImg.src = drawData;
+        }
+      }
+
+      window.onload = restoreFromLocal;
+    </script>
+  </body>
+</html>
